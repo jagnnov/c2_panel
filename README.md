@@ -2,6 +2,40 @@
 
 Графический интерфейс для выгрузок с cosplay2.ru: списки участников и помощников, программа, медиафайлы заявок с переименованием по шаблону, аналитика. Работает локально на вашем компьютере (macOS и Windows), открывается в браузере. Логика обращения к API взята из [Cosplay2-Automation](https://github.com/Himura2la/Cosplay2-Automation).
 
+![Заявки и фильтры C2Panel](docs/screenshots/01-requests.png)
+
+## Скриншоты
+
+<details open>
+<summary><b>Карточка заявки</b> — анкета, смена статуса, локальные заметки организатора, отметки и комментарии</summary>
+
+![Карточка заявки](docs/screenshots/02-request-card.png)
+</details>
+
+<details>
+<summary><b>Программа</b> — расписание со сквозной нумерацией, таймингом и выгрузкой</summary>
+
+![Программа](docs/screenshots/03-program.png)
+</details>
+
+<details>
+<summary><b>Медиа</b> — шаблоны папок и имён файлов, скачивание и переход в C2 Presentation</summary>
+
+![Медиа](docs/screenshots/04-media.png)
+</details>
+
+<details>
+<summary><b>Проверки и двойники</b> — пересечения выступлений, склейка дублей и разведение тёзок</summary>
+
+![Проверки и двойники](docs/screenshots/05-stats.png)
+</details>
+
+<details>
+<summary><b>Отметки на входе (светлая тема)</b> — регистрация в день фестиваля и список «Кого ждём»</summary>
+
+![Отметки на входе в светлой теме](docs/screenshots/06-checkin-light.png)
+</details>
+
 ## Запуск
 
 Нужен Python 3.9 или новее ([python.org](https://www.python.org/downloads/); на Windows при установке отметьте «Add python.exe to PATH»).
