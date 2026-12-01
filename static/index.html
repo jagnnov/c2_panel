@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C2Panel</title>
+<script>try{const t=localStorage.getItem('c2theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css?v=11">
+</head>
+<body>
+<header class="top">
+  <div class="brand">C2Panel <span id="evTitle" class="muted"></span></div>
+  <nav id="tabs">
+    <button data-tab="requests">Заявки</button>
+    <button data-tab="lists">Списки</button>
+    <button data-tab="program">Программа</button>
+    <button data-tab="print">Печать</button>
+    <button data-tab="media">Медиа</button>
+    <button data-tab="broadcast">Рассылка</button>
+    <button data-tab="stats" title="Проверки, что изменилось, номера и названия карточек, аналитика">Проверки <span id="chBadge" class="badge" hidden></span></button>
+    <button data-tab="checkin" class="tab-accent" title="Отметки пришедших на фестиваль — работает без сайта"><i data-ic="check"></i> Отметки</button>
+    <button data-tab="connect"><i data-ic="settings"></i> Настройки</button>
+  </nav>
+  <div class="sync">
+    <span id="syncInfo" class="muted" role="status" aria-live="polite"></span>
+    <button id="syncBtn" class="primary" title="Загрузить свежие данные с сайта"><i data-ic="refresh"></i> Обновить</button>
+    <button id="switchEvent" class="ghost icon-btn" title="Выйти из мероприятия"><i data-ic="logout"></i></button>
+  </div>
+</header>
+
+<section id="auth" class="auth" hidden>
+  <div class="auth-card">
+    <div class="auth-brand">C2Panel</div>
+    <p class="muted">Выгрузки, программа и печать для фестивалей на cosplay2.ru</p>
+    <label>Адрес мероприятия
+      <span class="input-group">
+        <input id="authEvent" placeholder="ff27vesna" autocomplete="off" spellcheck="false">
+        <span class="input-suffix">.cosplay2.ru</span>
+      </span>
+    </label>
+    <label>API Key
+      <input id="authKey" placeholder="ak_user_event_…" autocomplete="off"></label>
+    <label>API Secret
+      <input id="authSecret" type="password" placeholder="as_user_…" autocomplete="off"></label>
+    <button id="authGo" class="primary wide">Войти и загрузить данные</button>
+    <button id="authCancel" class="ghost wide" hidden>Вернуться к текущему мероприятию</button>
+    <div id="authStatus" class="auth-status"></div>
+    <p class="hint">Токен создаётся на сайте: <b>Организация → Настройки → API токены</b>. Он хранится только на этом компьютере.</p>
+  </div>
+</section>
+
+<main>
+  <!-- ЗАЯВКИ -->
+  <section id="tab-requests" class="tab">
+    <div class="layout">
+      <aside class="card side" id="reqFilter"></aside>
+      <div class="card main">
+        <div class="fsummary" id="reqSummary"></div>
+        <div class="toolbar">
+          <span class="muted">Нажмите на заявку, чтобы открыть её: поля анкеты, фото, комментарии, смена статуса. <span class="minor-mark">!</span> — есть участники младше <span class="youngAge">16</span> лет.</span>
+          <span class="grow"></span>
+          <div class="seg" id="reqAtt" role="group" aria-label="Отметки на входе" hidden title="По отметкам на входе (вкладка «Отметки»)">
+            <button data-v="all" class="on">Все</button><button data-v="here">Присутствует</button><button data-v="part">Частично</button><button data-v="away">Отсутствует</button>
+          </div>
+          <button id="reqXlsx">Скачать этот список</button>
+        </div>
+        <div id="reqBulkBar" class="bulk-bar" hidden>
+          <b id="reqBulkCount"></b>
+          <select id="reqBulkStatus" aria-label="Новый статус для выбранных"></select>
+          <button id="reqBulkStatusBtn">Сменить статус на сайте</button>
+          <button id="reqBulkBc"><i data-ic="mail"></i> В рассылку</button>
+          <button id="reqBulkXlsx">Excel выбранных</button>
+          <span class="grow"></span>
+          <button id="reqBulkClear" class="ghost">Снять выделение</button>
+        </div>
+        <div id="reqBulkProg" class="bulk-prog" hidden>
+          <div class="bar"><div id="reqBulkBarFill"></div></div>
+          <div class="row tight"><span id="reqBulkStat" class="muted"></span><span class="grow"></span><button id="reqBulkStop" class="ghost" hidden>Остановить</button></div>
+          <div id="reqBulkErrors" class="errors"></div>
+        </div>
+        <div class="tablewrap"><table id="reqTable" class="clickable"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- СПИСКИ -->
+  <section id="tab-lists" class="tab">
+    <div class="layout">
+      <aside class="side col-side">
+        <div class="card">
+          <h3>Что выгружаем</h3>
+          <div class="seg" id="listKind">
+            <button data-v="participants" class="on">Участники</button>
+            <button data-v="helpers">Помощники</button>
+            <button data-v="people">Все люди</button>
+            <button data-v="requests">Заявки + поля</button>
+          </div>
+          <div id="peopleOpts">
+            <label class="check"><input type="checkbox" id="optDedupe"> Один человек — одна строка (объединить его заявки)</label>
+            <label class="check"><input type="checkbox" id="optOver"> <span>Только те, кто выступает больше <b class="stageLimit">2</b> раз</span></label>
+          </div>
+          <div id="reqOpts" hidden>
+            <h3>Поля анкеты в колонки</h3>
+            <div class="row tight">
+              <select id="fieldPresets"><option value="">Наборы полей…</option></select>
+            </div>
+            <input id="fieldSearch" placeholder="Поиск поля…">
+            <div id="fieldList" class="checklist tall"></div>
+          </div>
+        </div>
+        <div class="card" id="listFilter"></div>
+      </aside>
+      <div class="card main">
+        <div class="fsummary" id="listSummary"></div>
+        <div class="toolbar">
+          <button id="listPreview">Показать</button>
+          <span class="grow"></span>
+          <label class="check"><input type="checkbox" id="listGroup"> Отдельный лист на каждую номинацию</label>
+          <button id="listXlsx" class="primary">Скачать Excel</button>
+          <button id="listCsv">CSV</button>
+        </div>
+        <div id="listInfo" class="muted"></div>
+        <div class="tablewrap"><table id="listTable" class="clickable"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ПРОГРАММА -->
+  <section id="tab-program" class="tab">
+    <div class="seg big" id="progSource">
+      <button data-v="plan" class="on">Расписание с сайта · сквозная нумерация</button>
+      <button data-v="db">Конструктор расписания</button>
+    </div>
+    <div id="progPlan">
+      <div class="layout">
+        <aside class="side col-side">
+          <div class="card">
+            <h3>Расписание</h3>
+            <p class="hint">Берётся с сайта («Планирование расписания») и обновляется вместе с данными. Номера по порядку становятся сквозными (001, 002…) и используются во всей программе.</p>
+            <button id="planFetch" class="primary">Загрузить с сайта</button>
+            <p class="hint">Здесь — расписание с сайта со сквозной нумерацией, его видят все вкладки программы. Менять порядок, блоки, названия и время — в «Конструкторе расписания» (оттуда изменения уходят на сайт). Здесь только «Снять» номер (действует лишь в программе) и нумерация. Чтобы изменить строку, наведите на неё и нажмите ✎ (или щёлкните по служебной строке) — откроется конструктор.</p>
+            <details><summary class="muted">Или загрузить файл festival_plan.xls</summary>
+            <div class="row2">
+              <label>Начать с <input id="planStart" type="number" min="0" value="1"></label>
+              <label>Цифр в номере <input id="planPad" type="number" min="1" max="5" value="3"></label>
+            </div>
+            <input type="file" id="planFile" accept=".xls,.html,.htm">
+            <p class="hint">После загрузки файла расписание с сайта больше не подтягивается — до нажатия «Загрузить с сайта».</p>
+            </details>
+          </div>
+          <div class="card" id="planInfo"><p class="muted">Расписание ещё не загружено.</p></div>
+        </aside>
+        <div class="card main">
+          <div class="toolbar">
+            <b id="planTitle">Расписание</b>
+            <span class="grow"></span>
+            <button id="planXlsx" class="primary">Скачать Excel</button>
+            <button id="planCsv">CSV</button>
+            <button id="planTxt">Текст для публикации</button>
+          </div>
+          <div class="tablewrap"><table id="planTable" class="clickable plan"></table></div>
+        </div>
+      </div>
+    </div>
+    <div id="progDbView" hidden>
+      <div class="card">
+        <div class="row">
+          <b>Конструктор расписания</b>
+          <span id="scState" class="muted"></span>
+          <span class="grow"></span>
+          <button id="scUndo" class="ghost" disabled><i data-ic="undo"></i> Отменить</button>
+          <button id="scLoad">Загрузить с сайта</button>
+          <button id="scUpload" class="primary" disabled>Выгрузить на сайт</button>
+        </div>
+        <details class="tools">
+          <summary><i data-ic="more"></i> Ещё: округление времени, откат сайта, экспорт для сцены, обновить заявки <span class="muted" id="scFixInfo" title="Зафиксировать или пересчитать номера — во вкладке «Расписание с сайта»"></span></summary>
+          <div class="row">
+            <label class="inline">Округлить
+              <select id="scRoundMin"><option value="5">до 5 мин</option><option value="10">до 10 мин</option><option value="15">до 15 мин</option></select></label>
+            <label class="check"><input type="checkbox" id="scRoundEv"> <span>и события</span></label>
+            <button id="scRound">Округлить перерывы</button>
+            <button id="scUnround" class="ghost">Снять округление</button>
+          </div>
+          <div class="row">
+            <label class="inline">Откатить сайт к копии <select id="scBackups"></select></label>
+            <button id="scRollback" class="ghost">Откатить</button>
+            <span class="grow"></span>
+            <button id="scExportJson" class="ghost" title="Выгрузить порядок и тайминг в JSON для сценического ПО">JSON для сцены</button>
+            <button id="scExportCsv" class="ghost" title="Выгрузить порядок и тайминг в CSV для сценического ПО">CSV для сцены</button>
+            <button id="scRefresh" class="ghost" title="Подтянуть с сайта длительности, статусы и участников заявок">Обновить заявки</button>
+          </div>
+        </details>
+        <div id="scChecks"></div>
+        <p class="hint">Как «Планирование расписания» на сайте: день → место → номинации, события, перерывы и заявки. Время считается так же, как на сайте: от начала места подряд по длительностям (у заявки — её длительность + 7 секунд). Правки копятся в черновике на этом компьютере и попадают на сайт только кнопкой «Выгрузить на сайт» — перед ней программа покажет, что изменится, и предупредит, если что-то не так. Перед каждой записью на сайт сохраняется копия прежнего расписания: её можно вернуть кнопкой «Откатить». Перетаскивайте строки мышью или пользуйтесь кнопками; выделенная строка — место, куда добавляются новые блоки справа.</p>
+      </div>
+      <div class="sc-layout">
+        <div class="card sc-tree-card">
+          <input id="scTreeQ" class="sc-search" type="search" placeholder="Поиск в расписании: название, номер, номинация…" autocomplete="off">
+          <div class="tablewrap sc-wrap"><table id="scTree" class="sc-tree"></table></div>
+        </div>
+        <aside class="card side sc-side">
+          <h3>Добавить</h3>
+          <div class="sc-add">
+            <button data-add="event">+ Событие</button>
+            <button data-add="break">+ Перерыв</button>
+            <button data-add="custom">+ Свой блок…</button>
+            <button data-add="place">+ Место</button>
+            <button data-add="day">+ День</button>
+          </div>
+          <p class="hint" id="scTarget">Блок встанет после выделенной строки.</p>
+          <h3>Номинации и заявки не в расписании</h3>
+          <input id="scAvailQ" class="sc-search" type="search" placeholder="Поиск среди нераспределённых…" autocomplete="off">
+          <div id="scAvail"></div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ПЕЧАТЬ -->
+  <section id="tab-print" class="tab">
+    <div id="printNoPlan" class="card narrow" hidden>
+      <h2>Нужно расписание</h2>
+      <p>Печатные выгрузки строятся по расписанию со сквозной нумерацией. Загрузите его на вкладке «Программа».</p>
+      <button onclick="showTab('program')" class="primary">Перейти к программе</button>
+    </div>
+    <div class="layout" id="printMain">
+      <aside class="side col-side">
+        <div class="card">
+          <h3>Шаблоны</h3>
+          <div id="ptList" class="tplcards"></div>
+          <button id="ptNew" class="ghost">+ Новая выгрузка с нуля</button>
+        </div>
+        <div class="card">
+          <h3>Что печатать</h3>
+          <div id="ptDaysBox"><div class="rf-label">Дни</div><div id="ptDays" class="checklist"></div></div>
+          <div class="rf-label">Номинации <span class="muted" id="ptNomCount"></span></div>
+          <div class="seg rf-quick"><button data-p="all">Все</button><button data-p="none">Сбросить</button></div>
+          <div id="ptNoms" class="checklist tall"></div>
+        </div>
+      </aside>
+      <div class="main col">
+        <div class="card">
+          <div class="toolbar">
+            <input id="ptName" class="title-input" placeholder="Название выгрузки">
+            <span class="grow"></span>
+            <button id="ptPrint" class="primary">Печать / PDF</button>
+            <button id="ptXlsx">Excel</button>
+          </div>
+          <details id="ptBuilder">
+            <summary><b>Конструктор</b> <span class="muted">— колонки и оформление</span></summary>
+            <div class="builder">
+              <div>
+                <div class="rf-label">Колонки (порядок — стрелками)</div>
+                <div id="ptCols"></div>
+                <div class="row tight">
+                  <select id="ptAdd"></select>
+                  <button id="ptAddBtn">Добавить колонку</button>
+                </div>
+              </div>
+              <div>
+                <div class="rf-label">Оформление</div>
+                <label>Заголовки в таблице
+                  <select id="ptHeaders">
+                    <option value="all">Всё расписание: дни, блоки, номинации, перерывы</option>
+                    <option value="noms">Только названия номинаций</option>
+                    <option value="none">Без заголовков, только номера</option>
+                  </select></label>
+                <label>Ориентация листа
+                  <select id="ptOrient"><option value="portrait">Книжная</option><option value="landscape">Альбомная</option></select></label>
+                <label class="check"><input type="checkbox" id="ptColor"> <span>Цвет номера по номинации + расшифровка цветов в начале</span></label>
+                <label class="check"><input type="checkbox" id="ptPage"> <span>Каждая номинация с новой страницы</span></label>
+                <label class="check"><input type="checkbox" id="ptTall"> <span>Высокие строки (место для записей)</span></label>
+                <label class="check"><input type="checkbox" id="ptReview"> <span>Только заявки на смотр костюма</span></label>
+              </div>
+            </div>
+            <div class="row">
+              <button id="ptSave">Сохранить как свой шаблон</button>
+              <button id="ptUpdate" hidden>Сохранить изменения</button>
+              <button id="ptDelete" class="ghost" hidden>Удалить шаблон</button>
+              <span class="muted" id="ptDirty"></span>
+            </div>
+          </details>
+        </div>
+        <div class="card">
+          <div class="toolbar"><b>Предпросмотр</b><span class="muted" id="ptCount"></span></div>
+          <div id="ptLegend"></div>
+          <div class="tablewrap preview"><div id="ptPreview"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- МЕДИА -->
+  <section id="tab-media" class="tab">
+    <div class="seg big" id="mediaMode">
+      <button data-v="files" class="on">Скачивание и переименование</button>
+      <button data-v="tracks">Проверка фонограмм</button>
+    </div>
+    <div id="tracksView" hidden>
+      <div class="card">
+        <h3>Проверка фонограмм <span class="muted">— сценические заявки в порядке программы</span></h3>
+        <div class="row">
+          <label class="check"><input type="radio" name="trSt" value="approved" checked> <span>Только принятые</span></label>
+          <label class="check"><input type="radio" name="trSt" value="active"> <span>Все, кроме отклонённых</span></label>
+          <label class="inline">Допуск расхождения с анкетой, сек <input id="trTol" type="number" min="0" value="15" style="width:70px"></label>
+          <button id="trRun" class="primary">Проверить</button>
+        </div>
+        <div id="trInfo" class="muted"></div>
+        <div id="trKpis" class="kpis small"></div>
+        <div class="row">
+          <button id="trDownload">Скачать недостающие</button>
+          <button id="trPlaylist">Плейлист для звукорежиссёра (.m3u8)</button>
+          <button id="trXlsx">Excel</button>
+          <button id="trRemind" hidden><i data-ic="mail"></i> Напомнить участникам</button>
+          <span class="grow"></span>
+          <label class="check"><input type="checkbox" id="trOnlyBad"> <span>Только с замечаниями</span></label>
+        </div>
+        <div id="trJob" class="muted"></div>
+        <div id="trPlayerBox" class="audio-bar" hidden>
+          <span id="trPlayerLabel" class="audio-label"></span>
+          <audio id="trAudio" controls preload="none"></audio>
+          <button id="trPlayerClose" class="ghost icon-btn" title="Закрыть плеер"><i data-ic="x"></i></button>
+        </div>
+        <div class="tablewrap"><table id="trTable" class="clickable"></table></div>
+        <p class="hint">Длительность берётся из файлов, уже скачанных во вкладке «Скачивание и переименование» (папка <code id="trTarget"></code>). «Скачать недостающие» докачивает только фонограммы и видео — с текущими шаблонами имён. Поля с репетициями, оригиналами песен и примерами не проверяются. Главный трек заявки — звук из поля «Фонограмма» (если его нет — любой звук, затем видео): его длительность сверяется с полем «Продолжительность» в анкете и с лимитом номинации (+5 секунд запаса). Плейлист сохраняется в папку медиа с относительными путями, поэтому папку можно целиком перенести на компьютер звукорежиссёра. Снятые с программы номера не показываются.</p>
+      </div>
+    </div>
+    <div class="layout" id="mediaFiles">
+      <aside class="side col-side">
+        <div class="card" id="mediaFilter"></div>
+        <div class="card">
+          <h3>Поля с файлами</h3>
+          <div class="filter-tools"><a href="#" data-all="mediaFields">все</a> · <a href="#" data-none="mediaFields">ни одного</a></div>
+          <div id="mediaFields" class="checklist"></div>
+        </div>
+      </aside>
+      <div class="main col">
+        <details class="card fold" id="nameFold">
+          <summary><b>Как назвать файлы</b> <code id="tplShort"></code> <span class="muted" id="tplShortEx"></span></summary>
+          <div class="row2 wide">
+            <label>Папки (вложенные через «/»)<input id="tplFolder" placeholder="пусто — всё в одну папку"></label>
+            <label>Имя файла (расширение добавится само)<input id="tplName"></label>
+          </div>
+          <div class="examples">
+            <div class="ex-head">Так будут называться файлы:</div>
+            <div id="tplExamples" class="muted">—</div>
+          </div>
+          <div class="naming-help">
+            <div>
+              <p class="hint">Пишите любой текст, а то, что берётся из заявки, — в фигурных скобках. Нажмите на подстановку, чтобы вставить её туда, где стоит курсор. Если значения нет (например, ещё не присвоен номер), подстановка исчезнет вместе с лишними точками и скобками.</p>
+              <div id="phList" class="phs"></div>
+            </div>
+            <div>
+              <div class="ex-head">Готовые шаблоны</div>
+              <div id="tplCards" class="tplcards"></div>
+              <div class="row tight">
+                <button id="tplSave">Сохранить текущий как свой</button>
+                <button id="tplDelete" class="ghost" hidden>Удалить выбранный</button>
+              </div>
+            </div>
+          </div>
+        </details>
+        <div class="card">
+          <div class="fsummary" id="mediaSummary"></div>
+          <div class="toolbar">
+            <button id="mediaFind">Найти файлы</button>
+            <span id="mediaSel" class="muted"></span>
+            <span class="grow"></span>
+            <select id="mediaSelect">
+              <option value="">Выделить…</option>
+              <option value="all">все</option>
+              <option value="none">ничего</option>
+              <option value="new">только новые и обновлённые</option>
+              <option value="files">только загруженные на сайт</option>
+              <option value="links">только ссылки</option>
+            </select>
+            <button id="mediaFoldAll" class="ghost" title="Развернуть или свернуть все номинации">Развернуть все</button>
+          </div>
+          <div class="row target">
+            <label class="grow">Папка для скачивания <input id="mediaTarget"></label>
+            <button id="mediaPick">Выбрать…</button>
+            <button id="mediaOpen" class="ghost">Открыть</button>
+            <button id="mediaOpenC2P" class="ghost" hidden title="Открыть C2 Presentation с текущей базой и папкой медиа">Открыть в C2 Presentation ↗</button>
+          </div>
+          <div class="row">
+            <button id="mediaGo" class="primary">Скачать выбранное</button>
+            <label class="check"><input type="checkbox" id="mediaForce"> Перекачать заново, даже если уже скачано</label>
+            <button id="mediaStop" class="ghost" hidden>Остановить</button>
+          </div>
+          <div id="mediaProgress" hidden>
+            <div class="bar"><div id="mediaBar"></div></div>
+            <div id="mediaStat" class="muted"></div>
+            <div id="mediaErrors" class="errors"></div>
+            <div class="row" id="mediaFailedRow" hidden>
+              <button id="mediaFailed">Список для ручного скачивания (Excel)</button>
+              <span class="muted">ссылки, папка и имя, под которым положить каждый файл; тот же список — «нескачанные-файлы.xlsx» в папке выгрузки</span>
+            </div>
+          </div>
+          <div class="hint">Уже скачанные файлы повторно не качаются, если заявка не менялась. После смены шаблона они просто переименовываются.</div>
+          <div id="mediaList" class="media-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- РАССЫЛКА -->
+  <section id="tab-broadcast" class="tab">
+    <div class="layout">
+      <aside class="card side" id="bcFilter"></aside>
+      <div class="main col">
+        <div class="card">
+          <h3>Комментарий</h3>
+          <div class="fsummary" id="bcSummary"></div>
+          <div class="fsummary ids" id="bcIdsBar" hidden></div>
+          <div class="row tight">
+            <label class="inline">Шаблон <select id="bcTplSel"></select></label>
+            <button id="bcTime" title="Сообщить участникам номер и время выхода по программе"><i data-ic="clock"></i> Сообщить время выступления…</button>
+            <span class="grow"></span>
+            <button id="bcTplSave" class="ghost">Сохранить текст как шаблон</button>
+            <button id="bcTplDelete" class="ghost" hidden>Удалить шаблон</button>
+          </div>
+          <div class="bc-grid">
+            <div>
+              <textarea id="bcText" rows="8" placeholder="Например: Поздравляем! Ваша заявка {code} {num} «{title}» принята. Репетиция в субботу в 9:00."></textarea>
+              <details class="help">
+                <summary><i data-ic="help"></i> Подстановки: номер, название, ник…</summary>
+                <p class="hint">Подстановки в фигурных скобках заменяются данными каждой заявки: у каждого получателя свой номер, название, ник. Нажмите на подстановку, чтобы вставить её туда, где стоит курсор. Если у заявки значения нет (например, ещё нет сквозного номера), на его месте будет пусто — проверьте, как увидит получатель.</p>
+                <div class="phs" id="bcPh"></div>
+              </details>
+            </div>
+            <div class="examples">
+              <div class="ex-head">Так увидит получатель <span class="muted" id="bcLiveCount"></span></div>
+              <div id="bcLive" class="muted">Напишите текст — здесь появится комментарий так, как его получит участник.</div>
+            </div>
+          </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="bcEmail" checked> Уведомить по e-mail</label>
+            <label class="check"><input type="checkbox" id="bcSms"> SMS (не больше 30 в минуту)</label>
+            <span class="grow"></span>
+            <button id="bcPreview">Показать получателей</button>
+            <button id="bcSend" class="primary" disabled>Отправить</button>
+            <button id="bcStop" class="ghost" hidden>Остановить</button>
+          </div>
+          <div id="bcProgress" hidden>
+            <div class="bar"><div id="bcBar"></div></div>
+            <div id="bcStat" class="muted"></div>
+            <div id="bcErrors" class="errors"></div>
+          </div>
+          <p class="hint">Комментарий появится в заявке от имени владельца токена, его увидит участник. Отправка необратима — проверьте список и текст. Все отправки записываются в файл «рассылки.csv» в папке данных.</p>
+        </div>
+        <details class="card fold" id="bcFold" open>
+          <summary><b id="bcCount">Получатели</b> <span class="muted fold-hint"></span></summary>
+          <div class="toolbar"><span class="grow"></span>
+            <a href="#" id="bcAll">отметить всех</a> · <a href="#" id="bcNone">снять все</a></div>
+          <div class="tablewrap"><table id="bcTable"></table></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ПРОВЕРКИ И АНАЛИТИКА -->
+  <section id="tab-checkin" class="tab">
+    <div class="card ci-top">
+      <div class="ci-search">
+        <input id="ciQ" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Фамилия, имя, ник, город, номинация, № заявки или телефон" aria-label="Поиск человека">
+      </div>
+      <div class="row ci-filters">
+        <div class="seg big" id="ciShow" role="group" aria-label="Кого показывать">
+          <button data-v="all" class="on">Все</button><button data-v="wait">Не пришли</button><button data-v="came">Пришли</button>
+        </div>
+        <div class="seg big" id="ciRole" role="group" aria-label="Роль">
+          <button data-v="all" class="on">Все роли</button><button data-v="участник">Участники</button><button data-v="помощник">Помощники</button>
+        </div>
+        <span class="grow"></span>
+        <span id="ciStat" class="ci-stat" role="status" aria-live="polite"></span>
+        <button id="ciExport" class="ghost">Выгрузить</button>
+      </div>
+      <p class="hint">Enter — отметить, если найден один человек. Esc — очистить поиск. Ищется по началу слов, с опечаткой и в английской раскладке («bdfyjd» → «иванов»). Отметки хранятся только на этом компьютере (папка данных → «отметки.json»), на сайт ничего не уходит.</p>
+    </div>
+    <div id="ciWait" hidden></div>
+    <div id="ciList" class="ci-list"></div>
+  </section>
+
+  <section id="tab-stats" class="tab">
+    <div class="seg big" id="statsMode" role="tablist" aria-label="Разделы проверок">
+      <button data-v="checks" class="on">Проверки</button>
+      <button data-v="changes">Что изменилось <span id="chSubBadge" class="badge" hidden></span></button>
+      <button data-v="cards">Номера и названия карточек</button>
+      <button data-v="analytics">Аналитика и аудитория</button>
+    </div>
+    <div id="stChecks">
+      <div class="card">
+        <h3>Проверки</h3>
+        <div id="checks"></div>
+      </div>
+    </div>
+    <div id="stCards" hidden>
+      <div class="layout">
+        <aside class="side col-side">
+          <div class="card">
+            <h3>1. Какие поля заполнять</h3>
+            <p class="hint">Как кнопка «Auto» на сайте. Уже заполненные поля не меняются.</p>
+            <div class="card-kinds">
+              <label class="check"><input type="checkbox" name="cardKind" value="number" checked> <span><b>Номер карточки</b></span></label>
+              <label class="check"><input type="checkbox" name="cardKind" value="title" checked> <span><b>Наименование</b></span></label>
+              <label class="check"><input type="checkbox" name="cardKind" value="announcement"> <span><b>Строка для ведущих</b><small class="muted">проверится на сайте</small></span></label>
+              <label class="check"><input type="checkbox" name="cardKind" value="diplom"> <span><b>Строка для диплома</b><small class="muted">проверится на сайте</small></span></label>
+            </div>
+          </div>
+          <div class="card">
+            <h3>2. Какие заявки</h3>
+            <div class="rf-label">Статус</div>
+            <div class="seg" id="numStSeg" role="group" aria-label="Статус заявок">
+              <button data-v="approved" class="on">Только принятые</button>
+              <button data-v="active">Все, кроме отклонённых</button>
+            </div>
+            <div class="rf-label">Номинации <span class="muted" id="cardTopicsSum"></span></div>
+            <div class="seg rf-quick" id="cardTopicsQuick">
+              <button data-pick="all">Все</button>
+              <button data-pick="scene">Сценические</button>
+              <button data-pick="none">Сбросить</button>
+            </div>
+            <input id="cardTopicsQ" class="rf-tq" type="search" placeholder="Поиск номинации…" autocomplete="off">
+            <div id="cardTopics" class="checklist tall"></div>
+          </div>
+        </aside>
+        <div class="main col">
+          <div class="card" id="numCard">
+            <div class="fsummary" id="numInfo">Выберите поля и номинации слева.</div>
+            <div class="toolbar">
+              <button id="numGo" class="primary" disabled>Заполнить на сайте</button>
+              <button id="numStop" class="ghost" hidden>Остановить</button>
+              <span class="grow"></span>
+              <button id="numUndo" class="ghost" hidden></button>
+            </div>
+            <div id="numProgress" hidden>
+              <div class="bar"><div id="numBar"></div></div>
+              <div id="numStat" class="muted"></div>
+              <div id="numErrors" class="errors"></div>
+              <details class="fold" id="numSkipFold" hidden><summary class="muted">Пропущено</summary><div id="numSkipped" class="muted"></div></details>
+            </div>
+            <div class="toolbar num-bar">
+              <input id="numQ" type="search" placeholder="Фильтр списка: номинация, № заявки, название…" class="grow" autocomplete="off">
+              <span id="numSelInfo" class="muted nowrap"></span>
+            </div>
+            <div class="tablewrap"><table id="numTable"></table></div>
+            <details class="help">
+              <summary>Как это работает и почему это безопасно <span class="more">Подробнее</span></summary>
+              <p class="hint">Заполняются только пустые поля по правилам номинации на сайте («Настройка → Разделы»); если правила нет, поле пропускается. Заявки обрабатываются по одной; после первой программа перечитывает её с сайта и при расхождении останавливается. Все изменения пишутся в журнал и в «карточки.csv». Последний запуск можно откатить — очистятся только поля, которые с тех пор никто не менял. Знак <b>?</b> рядом с полем означает, что оно не хранится локально и его пустота проверится на сайте перед заполнением.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="stChanges" hidden>
+    <div class="card" id="chCard">
+      <h3>Что изменилось <span class="muted" id="chSub"></span></h3>
+      <div class="row">
+        <label class="inline">Сравнить <select id="chBase"></select></label>
+        <div class="chips" id="chKinds"></div>
+        <span class="grow"></span>
+        <button id="chSeen">Отметить всё просмотренным</button>
+      </div>
+      <div id="chList"></div>
+      <p class="hint">Программа сравнивает текущие данные с сохранённой версией: по умолчанию — с моментом, когда вы последний раз нажали «Отметить всё просмотренным». Можно сравнить и с любым прошлым обновлением (хранятся последние 10 и по одному за каждый из 14 дней). Комментарии участников сюда не попадают — их видно в карточке заявки.</p>
+    </div>
+    </div>
+    <div id="stAnalytics" hidden>
+    <div id="kpis" class="kpis"></div>
+    <div class="card">
+      <h3>Аудитория <span class="muted">— уникальные участники во всех заявках, кроме отклонённых (без помощников). Нажмите на строку, чтобы найти эти заявки.</span></h3>
+      <div id="audKpis" class="kpis small"></div>
+      <div class="aud-grid">
+        <div><div class="rf-label">Города</div><div id="audCities" class="hlist"></div></div>
+        <div><div class="rf-label">Возраст <span class="muted">(красным — младше <span class="youngAge">16</span>)</span></div><div id="audAges" class="hlist"></div>
+             <div class="rf-label">Участников по номинациям</div><div id="audNoms" class="hlist"></div></div>
+        <div><div class="rf-label">Фэндомы <span class="muted">(заявок)</span></div><div id="audFandoms" class="hlist"></div></div>
+        <div><div class="rf-label">Персонажи</div><div id="audChars" class="hlist"></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Заявки по номинациям</h3>
+      <div id="legend" class="legend"></div>
+      <div id="nomChart" class="hbars"></div>
+    </div>
+    <div class="card">
+      <h3>Последние изменения заявок по дням</h3>
+      <div id="dayChart" class="vbars"></div>
+      <div id="dayRange" class="hint"></div>
+    </div>
+    </div>
+  </section>
+
+  <!-- НАСТРОЙКИ -->
+  <section id="tab-connect" class="tab">
+    <div class="set-shell">
+      <nav class="card set-nav" id="setNav" aria-label="Разделы настроек">
+        <button data-set="event" class="on">Мероприятия</button>
+        <button data-set="sync">Сеть и оффлайн <span id="setOffPill" class="pill s-warn" hidden>оффлайн</span></button>
+        <button data-set="rules">Правила и тема</button>
+        <button data-set="aliases">Склейки и тёзки <span id="setAliasCnt" class="set-cnt" hidden></span></button>
+        <button data-set="journal">Журнал действий</button>
+      </nav>
+
+      <div class="set-body">
+        <!-- Мероприятия -->
+        <div class="set-panel" id="set-event">
+          <div class="card">
+            <div class="set-hero">
+              <div class="set-hero-info">
+                <div class="set-eyebrow">Текущее мероприятие</div>
+                <h2 id="setEvent">—</h2>
+                <div class="muted" id="setEventUrl"></div>
+                <div id="dataState" class="set-state muted"></div>
+              </div>
+              <button id="addEventBtn" class="primary">+ Добавить мероприятие</button>
+            </div>
+            <div id="profileList" class="profile-list"></div>
+            <div class="set-meta">
+              <span class="muted">Папка данных:</span>
+              <code id="dataDir"></code>
+            </div>
+            <details class="set-fold">
+              <summary>Сменить ключ API</summary>
+              <div class="row2">
+                <label>API Key <span class="muted" id="keyHint"></span>
+                  <input id="cfgKey" placeholder="ak_user_event_…" autocomplete="off"></label>
+                <label>API Secret
+                  <input id="cfgSecret" type="password" placeholder="as_user_…" autocomplete="off"></label>
+              </div>
+              <div class="row"><button id="cfgSave" class="primary">Сохранить и проверить</button><span id="cfgStatus"></span></div>
+            </details>
+          </div>
+          <div class="card danger-card">
+            <div class="set-row">
+              <div class="set-row-info">
+                <b>Удалить текущее мероприятие с компьютера</b>
+                <div class="hint">Забывает ключ и стирает локальную базу заявок, заметки, склейки и расписание. Скачанные медиафайлы и журнал рассылок остаются.</div>
+              </div>
+              <button id="logoutBtn" class="danger">Удалить</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Сеть и оффлайн -->
+        <div class="set-panel" id="set-sync" hidden>
+          <div class="card">
+            <h2>Синхронизация и оффлайн</h2>
+            <div class="set-row" id="offlineRow">
+              <div class="set-row-info">
+                <b>Оффлайн-режим (день фестиваля)</b>
+                <div class="hint">Отключает автообновление, синхронизацию при запуске и фоновые запросы к сайту (комментарии и некэшированные фото). База, отметки на входе и кэш файлов работают без сети.</div>
+              </div>
+              <label class="switch" title="Включить или выключить оффлайн-режим">
+                <input type="checkbox" id="prefOffline">
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="set-row">
+              <div class="set-row-info">
+                <b>Автообновление с сайта</b>
+                <div class="hint">Идёт в фоне, пока программа открыта: таблицы обновляются сами, снятые на сайте участники отмечаются автоматически.</div>
+              </div>
+              <select id="prefAuto" aria-label="Интервал автообновления">
+                <option value="0">только кнопкой</option>
+                <option value="5">каждые 5 минут</option>
+                <option value="15">каждые 15 минут</option>
+                <option value="30">каждые 30 минут</option>
+                <option value="60">каждый час</option>
+              </select>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Подключение к cosplay2.ru</h2>
+            <div class="set-row">
+              <div class="set-row-info">
+                <b>Маршрут подключения</b>
+                <div class="hint">«Автоматически» использует системные настройки, а при обрыве связи пробует напрямую.</div>
+                <div class="hint" id="routeInfo"></div>
+              </div>
+              <select id="prefRoute" aria-label="Маршрут подключения">
+                <option value="auto">Автоматически</option>
+                <option value="proxy">Через прокси / VPN</option>
+                <option value="direct">Напрямую, мимо VPN</option>
+              </select>
+            </div>
+            <details class="help">
+              <summary>Если появляется ошибка «EOF» или «Нет связи» <span class="more">Подробнее</span></summary>
+              <p class="hint">Чаще всего соединение обрывает VPN-клиент. При обрыве программа сама повторяет запросы чтения (до 3 раз) и пробует оба пути. Смена статуса и комментарии не повторяются, чтобы не отправить дважды.</p>
+            </details>
+          </div>
+        </div>
+
+        <!-- Правила и тема -->
+        <div class="set-panel" id="set-rules" hidden>
+          <div class="card">
+            <h2>Оформление</h2>
+            <div class="set-row">
+              <div class="set-row-info">
+                <b>Тема интерфейса</b>
+                <div class="hint">Тёмная удобна за кулисами и у звукорежиссёра, светлая — на входе при ярком свете. Запоминается в браузере.</div>
+              </div>
+              <div class="seg" id="prefThemeSeg" role="group" aria-label="Тема интерфейса">
+                <button type="button" data-theme-v="system">Как в системе</button>
+                <button type="button" data-theme-v="light">Светлая</button>
+                <button type="button" data-theme-v="dark">Тёмная</button>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Правила подсчёта и проверок</h2>
+            <div class="set-row">
+              <div class="set-row-info">
+                <b>Лимит выступлений на сцене</b>
+                <div class="hint">Подсвечивать участника, если он выступает больше этого числа раз.</div>
+              </div>
+              <input id="prefLimit" type="number" min="1" value="2" class="set-num" aria-label="Лимит выступлений">
+            </div>
+            <div class="set-row">
+              <div class="set-row-info">
+                <b>Возраст для метки «!»</b>
+                <div class="hint">Помечать заявки, где есть участники младше указанного возраста (лет).</div>
+              </div>
+              <input id="prefAge" type="number" min="1" max="30" value="16" class="set-num" aria-label="Возраст для метки">
+            </div>
+            <div class="set-row">
+              <div class="set-row-info">
+                <b>Слова для секций помощников</b>
+                <div class="hint">Через запятую. Помощники не учитываются в лимите выступлений на сцене.</div>
+              </div>
+              <input id="prefHelpers" value="помощ" class="set-text" aria-label="Слова для помощников">
+            </div>
+            <div class="set-foot">
+              <button id="prefSave" class="primary">Сохранить правила</button>
+            </div>
+            <details class="help">
+              <summary>Как определяются участники и возраст <span class="more">Подробнее</span></summary>
+              <p class="hint">Выступления считаются по сценическим номинациям, кроме отклонённых заявок. Человек определяется по фамилии и имени (или ФИО), а если их нет — по нику. Возраст берётся из полей анкеты, начинающихся со слова «Возраст».</p>
+            </details>
+          </div>
+        </div>
+
+        <!-- Склейки и тёзки -->
+        <div class="set-panel" id="set-aliases" hidden>
+          <div class="card" id="aliasesCard">
+            <h2>Склейки дублей и разведение тёзок</h2>
+            <p class="hint">Правила добавляются во вкладке «Проверки → Возможные двойники» и учитываются в «Отметках», подсчёте выходов на сцену и пересечениях расписания.</p>
+            <div id="aliasesList" class="aliases-list"></div>
+          </div>
+        </div>
+
+        <!-- Журнал действий -->
+        <div class="set-panel set-wide" id="set-journal" hidden>
+          <div class="card">
+            <h2>Журнал действий на сайте</h2>
+            <div class="row">
+              <input id="jrQ" type="search" placeholder="Поиск: заявка, текст…" class="grow">
+              <select id="jrKind" aria-label="Тип действия">
+                <option value="">все действия</option>
+                <option value="status">статусы</option>
+                <option value="cards">карточки (номера и названия)</option>
+                <option value="comment">комментарии</option>
+                <option value="broadcast">рассылки</option>
+                <option value="schedule">расписание</option>
+                <option value="undo">отмены</option>
+              </select>
+            </div>
+            <div class="tablewrap"><table id="jrTable" class="clickable"></table></div>
+            <details class="help">
+              <summary>Какие действия можно отменить <span class="more">Подробнее</span></summary>
+              <p class="hint">Смену статуса, заполненные поля карточки и выгрузку расписания можно отменить — программа сделает обратное действие на сайте и запишет его сюда. Комментарии и рассылки отменить нельзя: сайт не даёт удалять комментарии.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- КАРТОЧКА ЗАЯВКИ -->
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-bg" data-close></div>
+  <aside class="drawer-panel">
+    <div class="drawer-head">
+      <button class="ghost" id="dPrev" title="Предыдущая (←)">←</button>
+      <button class="ghost" id="dNext" title="Следующая (→)">→</button>
+      <span class="grow"></span>
+      <a id="dSite" target="_blank" rel="noopener">Открыть на сайте</a>
+      <button class="ghost" data-close title="Закрыть (Esc)"><i data-ic="x"></i></button>
+    </div>
+    <div id="dBody" class="drawer-body"></div>
+  </aside>
+</div>
+
+<dialog id="askDlg" class="dlg wide">
+  <h3 id="askTitle"></h3>
+  <div id="askBody"></div>
+  <div class="row"><button id="askYes" class="primary"></button><button id="askNo" class="ghost">Отмена</button></div>
+</dialog>
+
+<dialog id="dirDlg" class="dlg wide" aria-labelledby="dirTitle">
+  <h3 id="dirTitle">Папка для медиафайлов</h3>
+  <div class="dir-places" id="dirPlaces"></div>
+  <div class="row tight dir-path"><button id="dirUp" class="ghost icon-btn" title="На уровень выше"><i data-ic="up"></i></button><code id="dirPath"></code></div>
+  <div id="dirList" class="dir-list" role="listbox" aria-label="Папки"></div>
+  <div class="row tight">
+    <input id="dirNew" placeholder="Новая папка, например «FAN FAN медиа»">
+    <button id="dirMk" class="ghost">Создать</button>
+  </div>
+  <div class="row"><button id="dirOk" class="primary">Выбрать эту папку</button><button id="dirCancel" class="ghost">Отмена</button></div>
+</dialog>
+
+<div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Просмотр фото">
+  <div class="lb-bg" data-lb-close></div>
+  <div class="lb-head">
+    <span id="lbTitle"></span>
+    <span id="lbCount" class="muted"></span>
+    <span class="grow"></span>
+    <a id="lbOrig" target="_blank" rel="noopener">Открыть в новой вкладке</a>
+    <button class="ghost icon-btn" data-lb-close title="Закрыть (Esc)"><i data-ic="x"></i></button>
+  </div>
+  <button id="lbPrev" class="lb-nav lb-prev" title="Предыдущее (←)">←</button>
+  <img id="lbImg" alt="">
+  <button id="lbNext" class="lb-nav lb-next" title="Следующее (→)">→</button>
+</div>
+
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="toastAlert" class="sr-only" role="alert" aria-atomic="true"></div>
+<script type="module" src="/static/js/main.js?v=12"></script>
+</body>
+</html>

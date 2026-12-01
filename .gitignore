@@ -1,0 +1,10 @@
+.venv/
+data/
+__pycache__/
+*.pyc
+dist/
+build/
+*.spec
+.DS_Store
+*.part
+C2Panel-*.zip
