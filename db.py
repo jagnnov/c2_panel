@@ -1170,10 +1170,11 @@ def _blank(v):
     return v is None or str(v).strip() == ''
 
 
-def card_plan(store, kinds, statuses=('approved',), topic_ids=None):
+def card_plan(store, kinds, statuses=('approved',), topic_ids=None, overwrite=False):
     """Заявки, где сайт может заполнить выбранные поля карточки.
-    Номер и наименование видны в базе — берём только пустые. Строки для ведущих и диплома база не хранит:
-    их пустоту проверяем на сайте при запуске (unknown). Поле без правила в номинации пропускаем, как сайт."""
+    По умолчанию (overwrite=False) берём только пустые поля (и неизвестные строки для ведущих/диплома).
+    При overwrite=True включаем и уже заполненные поля (список overwrite) — они будут принудительно перезаписаны.
+    Поле без правила в номинации пропускаем, как сайт."""
     rules = {r['id']: dict(r) for r in store.db.execute(
         'SELECT id, card_name_rule, card_announcement_rule, card_diplom_rule FROM list')}
     reqs = store.requests(topic_ids, list(statuses) or None, include_withdrawn=True)
@@ -1181,7 +1182,7 @@ def card_plan(store, kinds, statuses=('approved',), topic_ids=None):
     out = []
     for r in reqs:
         rule = rules.get(r['topic_id']) or {}
-        todo, unknown = [], []
+        todo, unknown, over = [], [], []
         for k in kinds:
             field, rule_key, _ = CARD_FIELDS[k]
             if rule_key and _blank(rule.get(rule_key)):
@@ -1189,11 +1190,16 @@ def card_plan(store, kinds, statuses=('approved',), topic_ids=None):
             if field in r:
                 if _blank(r[field]):
                     todo.append(k)
+                elif overwrite:
+                    over.append(k)
             else:
-                unknown.append(k)
-        if todo or unknown:
+                if overwrite:
+                    over.append(k)
+                else:
+                    unknown.append(k)
+        if todo or unknown or over:
             out.append({'id': r['id'], 'topic_id': r['topic_id'], 'code': r['card_code'] or '', 'nom': r['nom'] or '',
                         'number': r['number'], 'voting_number': r['voting_number'],
                         'title': r['voting_title'] or r['user_title'] or '', 'status': r['status'],
-                        'status_label': r['status_label'], 'todo': todo, 'unknown': unknown})
+                        'status_label': r['status_label'], 'todo': todo, 'unknown': unknown, 'overwrite': over})
     return out

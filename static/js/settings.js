@@ -1,6 +1,6 @@
 /** Подключение, экран входа, синхронизация, настройки правил и журнал действий на сайте. */
 
-import { $, $$, esc, toast, api, guard, busy, debounce, ask, S, hooks } from './core.js';
+import { $, $$, esc, ic, toast, api, guard, busy, debounce, ask, S, hooks } from './core.js';
 import { FILTERS } from './filter.js';
 
 export async function loadMeta() {
@@ -293,23 +293,32 @@ export function initSettings() {
     FILTERS.forEach(f => f.updateIfVisible());
     toast('Правила сохранены');
   }));
-  const themeSeg = $('#prefThemeSeg');
-  if (themeSeg) {
-    let saved = 'system';
-    try { saved = localStorage.getItem('c2theme') || 'system'; } catch (e) { /* без хранилища */ }
-    if (!['light', 'dark'].includes(saved)) saved = 'system';
-    const syncThemeBtns = v => $$('button[data-theme-v]', themeSeg).forEach(b => b.classList.toggle('on', b.dataset.themeV === v));
-    syncThemeBtns(saved);
-    themeSeg.addEventListener('click', e => {
-      const b = e.target.closest('button[data-theme-v]');
-      if (!b) return;
-      const v = b.dataset.themeV;
-      if (v === 'light' || v === 'dark') document.documentElement.dataset.theme = v;
-      else delete document.documentElement.dataset.theme;
-      try { if (v === 'system') localStorage.removeItem('c2theme'); else localStorage.setItem('c2theme', v); } catch (e) { /* без хранилища */ }
-      syncThemeBtns(v);
-      toast('Тема: ' + b.textContent);
+  const themeBtn = $('#themeToggle');
+  if (themeBtn) {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const isDarkNow = () => {
+      const cur = document.documentElement.dataset.theme;
+      if (cur === 'dark') return true;
+      if (cur === 'light') return false;
+      return !!(mq && mq.matches);
+    };
+    const syncThemeBtn = () => {
+      const dark = isDarkNow();
+      themeBtn.innerHTML = ic(dark ? 'sun' : 'moon');
+      const label = dark ? 'Включить светлую тему' : 'Включить тёмную тему';
+      themeBtn.title = label;
+      themeBtn.setAttribute('aria-label', label);
+      themeBtn.setAttribute('aria-pressed', String(dark));
+    };
+    syncThemeBtn();
+    themeBtn.addEventListener('click', () => {
+      const next = isDarkNow() ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('c2theme', next); } catch (e) { /* без хранилища */ }
+      syncThemeBtn();
+      toast(next === 'dark' ? 'Тёмная тема' : 'Светлая тема');
     });
+    mq?.addEventListener?.('change', syncThemeBtn);
   }
   $('#prefOffline').addEventListener('change', guard(async () => {
     await savePrefs();
@@ -413,7 +422,7 @@ export function initSettings() {
     const r = JR.find(x => x.id === b.dataset.undo);
     const what = r.undo.kind === 'status' ? `вернуть заявке «${r.label}» прежний статус`
       : r.undo.kind === 'number' ? `убрать у заявки «${r.label}» присвоенный номер карточки`
-      : r.undo.kind === 'cards' ? `очистить у заявки «${r.label}» заполненные поля карточки (если их с тех пор не меняли)`
+      : r.undo.kind === 'cards' ? `вернуть у заявки «${r.label}» прежние значения полей карточки (или очистить, если было пусто; изменённые вручную поля не тронутся)`
       : 'вернуть на сайт расписание, каким оно было до этой выгрузки (текущее сохранится копией)';
     if (!await ask('Отменить действие?', `<p>Программа сделает на сайте обратное действие: ${esc(what)}.</p><p class="muted">${esc(r.text)}</p>`, 'Отменить на сайте')) return;
     busy(b, true, '…');

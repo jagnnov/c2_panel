@@ -667,6 +667,10 @@ mark.ci-hl { background: var(--accent-soft); color: inherit; border-radius: 2px;
 .card-kinds label.check { padding: 6px 8px; margin: 4px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .card-kinds label.check span { display: flex; flex-direction: column; gap: 1px; }
 .card-kinds label.check small { font-size: 11.5px; }
+.card-overwrite { padding: 7px 8px; margin: 10px 0 2px; border: 1px dashed var(--line); border-radius: 6px; background: var(--bg); }
+.card-overwrite span { display: flex; flex-direction: column; gap: 1px; }
+.card-overwrite small { font-size: 11.5px; }
+.card-overwrite:has(input:checked) { border-style: solid; border-color: var(--warn-line); background: var(--warn-bg); }
 .num-bar { margin-top: 4px; }
 .num-bar input[type=search] { width: auto; min-width: 200px; }
 #numTable th.chk, #numTable td.chk { width: 1%; text-align: center; padding-left: 8px; padding-right: 4px; }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>C2Panel</title>
 <script>try{const t=localStorage.getItem('c2theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
-<link rel="stylesheet" href="/static/style.css?v=11">
+<link rel="stylesheet" href="/static/style.css?v=13">
 </head>
 <body>
 <header class="top">
@@ -24,6 +24,7 @@
   <div class="sync">
     <span id="syncInfo" class="muted" role="status" aria-live="polite"></span>
     <button id="syncBtn" class="primary" title="Загрузить свежие данные с сайта"><i data-ic="refresh"></i> Обновить</button>
+    <button id="themeToggle" class="ghost icon-btn" title="Переключить тему" aria-label="Переключить тему"><i data-ic="moon"></i></button>
     <button id="switchEvent" class="ghost icon-btn" title="Выйти из мероприятия"><i data-ic="logout"></i></button>
   </div>
 </header>
@@ -500,13 +501,17 @@
         <aside class="side col-side">
           <div class="card">
             <h3>1. Какие поля заполнять</h3>
-            <p class="hint">Как кнопка «Auto» на сайте. Уже заполненные поля не меняются.</p>
+            <p class="hint">Как кнопка «Auto» на сайте. По умолчанию заполняются только пустые поля.</p>
             <div class="card-kinds">
               <label class="check"><input type="checkbox" name="cardKind" value="number" checked> <span><b>Номер карточки</b></span></label>
               <label class="check"><input type="checkbox" name="cardKind" value="title" checked> <span><b>Наименование</b></span></label>
               <label class="check"><input type="checkbox" name="cardKind" value="announcement"> <span><b>Строка для ведущих</b><small class="muted">проверится на сайте</small></span></label>
               <label class="check"><input type="checkbox" name="cardKind" value="diplom"> <span><b>Строка для диплома</b><small class="muted">проверится на сайте</small></span></label>
             </div>
+            <label class="check card-overwrite">
+              <input type="checkbox" id="cardOverwrite">
+              <span><b>Перезаписать уже заполненные</b><small class="muted">Принудительно переименовать и перенумеровать выбранные карточки заново</small></span>
+            </label>
           </div>
           <div class="card">
             <h3>2. Какие заявки</h3>
@@ -547,7 +552,7 @@
             <div class="tablewrap"><table id="numTable"></table></div>
             <details class="help">
               <summary>Как это работает и почему это безопасно <span class="more">Подробнее</span></summary>
-              <p class="hint">Заполняются только пустые поля по правилам номинации на сайте («Настройка → Разделы»); если правила нет, поле пропускается. Заявки обрабатываются по одной; после первой программа перечитывает её с сайта и при расхождении останавливается. Все изменения пишутся в журнал и в «карточки.csv». Последний запуск можно откатить — очистятся только поля, которые с тех пор никто не менял. Знак <b>?</b> рядом с полем означает, что оно не хранится локально и его пустота проверится на сайте перед заполнением.</p>
+              <p class="hint">По умолчанию заполняются только пустые поля по правилам номинации на сайте («Настройка → Разделы»); если правила нет, поле пропускается. Если включена галка «Перезаписать уже заполненные», выбранные поля перегенерируются заново (при перенумеровании старые номера выбранных карточек сначала освобождаются, чтобы нумерация шла с первого свободного номера). Заявки обрабатываются по одной; после первой программа перечитывает её с сайта и при расхождении останавливается. Все изменения пишутся в журнал и в «карточки.csv». Последний запуск можно откатить — вернутся прежние значения полей (или очистятся, если было пусто), которые с тех пор никто не менял. Знак <b>?</b> рядом с полем означает, что оно не хранится локально и его пустота проверится на сайте перед заполнением.</p>
             </details>
           </div>
         </div>
@@ -598,7 +603,7 @@
       <nav class="card set-nav" id="setNav" aria-label="Разделы настроек">
         <button data-set="event" class="on">Мероприятия</button>
         <button data-set="sync">Сеть и оффлайн <span id="setOffPill" class="pill s-warn" hidden>оффлайн</span></button>
-        <button data-set="rules">Правила и тема</button>
+        <button data-set="rules">Правила</button>
         <button data-set="aliases">Склейки и тёзки <span id="setAliasCnt" class="set-cnt" hidden></span></button>
         <button data-set="journal">Журнал действий</button>
       </nav>
@@ -692,22 +697,8 @@
           </div>
         </div>
 
-        <!-- Правила и тема -->
+        <!-- Правила -->
         <div class="set-panel" id="set-rules" hidden>
-          <div class="card">
-            <h2>Оформление</h2>
-            <div class="set-row">
-              <div class="set-row-info">
-                <b>Тема интерфейса</b>
-                <div class="hint">Тёмная удобна за кулисами и у звукорежиссёра, светлая — на входе при ярком свете. Запоминается в браузере.</div>
-              </div>
-              <div class="seg" id="prefThemeSeg" role="group" aria-label="Тема интерфейса">
-                <button type="button" data-theme-v="system">Как в системе</button>
-                <button type="button" data-theme-v="light">Светлая</button>
-                <button type="button" data-theme-v="dark">Тёмная</button>
-              </div>
-            </div>
-          </div>
           <div class="card">
             <h2>Правила подсчёта и проверок</h2>
             <div class="set-row">
@@ -827,6 +818,6 @@
 
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="toastAlert" class="sr-only" role="alert" aria-atomic="true"></div>
-<script type="module" src="/static/js/main.js?v=12"></script>
+<script type="module" src="/static/js/main.js?v=13"></script>
 </body>
 </html>

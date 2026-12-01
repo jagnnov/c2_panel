@@ -37,6 +37,7 @@ let NUM = [], NUM_SHOWN = [], NUM_LABELS = {}, numTicket = 0, numStVal = 'approv
 const numSel = new Set();
 const numStatuses = () => (numStVal === 'approved' ? ['approved'] : S.meta.statuses.map(x => x.status).filter(x => x !== 'disapproved'));
 const cardKinds = () => $$('input[name=cardKind]:checked').map(i => i.value);
+const cardOverwrite = () => !!$('#cardOverwrite')?.checked;
 const cardOffKey = () => 'c2cardOff:' + ((S.cfg && S.cfg.event) || '');
 
 function cardOff() {
@@ -77,18 +78,23 @@ const cardTopics = () => {
 
 function renderNumTable() {
   const q = ($('#numQ')?.value || '').trim().toLowerCase();
-  NUM_SHOWN = q ? NUM.filter(x => `${x.code} ${x.nom} ${x.number} ${x.title} ${x.status_label}`.toLowerCase().includes(q)) : NUM;
+  NUM_SHOWN = q ? NUM.filter(x => `${x.code} ${x.nom} ${x.number} ${x.voting_number || ''} ${x.title} ${x.status_label}`.toLowerCase().includes(q)) : NUM;
   if (!NUM.length) {
     $('#numTable').innerHTML = '<tbody><tr><td class="muted">Нет заявок для заполнения.</td></tr></tbody>';
     numCount();
     return;
   }
   const SHORT = { number: 'номер', title: 'название', announcement: 'ведущим', diplom: 'диплом' };
-  const tag = x => [...x.todo.map(k => `<span class="pill" title="${esc(NUM_LABELS[k])}: пусто">${SHORT[k]}</span>`),
-    ...x.unknown.map(k => `<span class="pill pill-unk" title="${esc(NUM_LABELS[k])}: проверим на сайте при запуске — если уже заполнено, не тронем">${SHORT[k]}?</span>`)].join(' ');
-  $('#numTable').innerHTML = '<thead><tr><th class="chk"><input type="checkbox" id="numSelAll" aria-label="Выбрать все показанные"></th><th>Номинация</th><th>Заявка №</th><th>Название / аккаунт</th><th>Статус</th><th>Заполнить</th></tr></thead><tbody>' +
+  const tag = x => [
+    ...x.todo.map(k => `<span class="pill" title="${esc(NUM_LABELS[k])}: пусто">${SHORT[k]}</span>`),
+    ...(x.overwrite || []).map(k => `<span class="pill s-warn" title="${esc(NUM_LABELS[k])}: будет перезаписано заново">↻ ${SHORT[k]}</span>`),
+    ...x.unknown.map(k => `<span class="pill pill-unk" title="${esc(NUM_LABELS[k])}: проверим на сайте при запуске — если уже заполнено, не тронем">${SHORT[k]}?</span>`),
+  ].join(' ');
+  const numCell = x => esc(x.number) + (x.voting_number != null && String(x.voting_number).trim() !== ''
+    ? ` <span class="muted" title="Текущий номер карточки">(#${esc(x.voting_number)})</span>` : '');
+  $('#numTable').innerHTML = '<thead><tr><th class="chk"><input type="checkbox" id="numSelAll" aria-label="Выбрать все показанные"></th><th>Номинация</th><th>Заявка №</th><th>Название / аккаунт</th><th>Статус</th><th>Действие</th></tr></thead><tbody>' +
     (NUM_SHOWN.length
-      ? NUM_SHOWN.map(x => `<tr><td class="chk"><input type="checkbox" data-id="${x.id}" ${numSel.has(x.id) ? 'checked' : ''}></td><td class="nowrap">${esc(x.code)} · ${esc(x.nom)}</td><td>${esc(x.number)}</td>
+      ? NUM_SHOWN.map(x => `<tr><td class="chk"><input type="checkbox" data-id="${x.id}" ${numSel.has(x.id) ? 'checked' : ''}></td><td class="nowrap">${esc(x.code)} · ${esc(x.nom)}</td><td class="nowrap">${numCell(x)}</td>
           <td><a href="#" data-open="${x.id}">${esc(x.title || '—')}</a></td><td>${statusPill(x.status, x.status_label)}</td><td>${tag(x)}</td></tr>`).join('')
       : '<tr><td colspan="6" class="muted">Ничего не найдено по фильтру.</td></tr>') + '</tbody>';
   numCount();
@@ -96,7 +102,7 @@ function renderNumTable() {
 
 async function loadNumbers() {
   if (!S.meta) return;
-  const kinds = cardKinds();
+  const kinds = cardKinds(), overwrite = cardOverwrite();
   if ($('#cardTopics').children.length !== S.meta.topics.length) renderCardTopics();
   const topics = cardTopics();
   if (!kinds.length || (topics && !topics.length)) {
@@ -106,14 +112,24 @@ async function loadNumbers() {
     return;
   }
   const ticket = ++numTicket;
-  const r = await api('cards/preview', { statuses: numStatuses(), kinds, topics: topics || [] });
+  const r = await api('cards/preview', { statuses: numStatuses(), kinds, topics: topics || [], overwrite });
   if (ticket !== numTicket) return;
   NUM = r.rows; NUM_LABELS = r.labels; numSel.clear(); NUM.forEach(x => numSel.add(x.id));
-  const cnt = {}, unk = {};
-  NUM.forEach(x => { x.todo.forEach(k => (cnt[k] = (cnt[k] || 0) + 1)); x.unknown.forEach(k => (unk[k] = (unk[k] || 0) + 1)); });
-  const parts = kinds.map(k => cnt[k] ? `${NUM_LABELS[k].toLowerCase()} — <b>${cnt[k]}</b>` : unk[k] ? `${NUM_LABELS[k].toLowerCase()} — проверим у <b>${unk[k]}</b>` : '').filter(Boolean);
+  const cnt = {}, unk = {}, ov = {};
+  NUM.forEach(x => {
+    x.todo.forEach(k => (cnt[k] = (cnt[k] || 0) + 1));
+    x.unknown.forEach(k => (unk[k] = (unk[k] || 0) + 1));
+    (x.overwrite || []).forEach(k => (ov[k] = (ov[k] || 0) + 1));
+  });
+  const parts = kinds.map(k => {
+    const bits = [];
+    if (cnt[k]) bits.push(`пусто — <b>${cnt[k]}</b>`);
+    if (ov[k]) bits.push(`перезапись — <b>${ov[k]}</b>`);
+    if (unk[k]) bits.push(`проверим — <b>${unk[k]}</b>`);
+    return bits.length ? `${NUM_LABELS[k].toLowerCase()} (${bits.join(', ')})` : '';
+  }).filter(Boolean);
   $('#numInfo').innerHTML = NUM.length
-    ? `<b>К заполнению: ${nReq(NUM.length)}</b> · ${parts.join(', ')}`
+    ? `<b>${overwrite ? 'К обновлению' : 'К заполнению'}: ${nReq(NUM.length)}</b> · ${parts.join(', ')}`
     : '<span class="ok">✓ Выбранные поля уже заполнены у всех заявок (или в номинациях нет правил для них).</span>';
   renderNumTable();
   $('#numUndo').hidden = !r.undo;
@@ -121,8 +137,11 @@ async function loadNumbers() {
 }
 
 function numCount() {
+  const over = cardOverwrite();
   $('#numGo').disabled = !numSel.size;
-  $('#numGo').textContent = numSel.size ? `Заполнить на сайте: ${nReq(numSel.size)}` : 'Заполнить на сайте';
+  $('#numGo').textContent = numSel.size
+    ? (over ? `Перезаписать на сайте: ${nReq(numSel.size)}` : `Заполнить на сайте: ${nReq(numSel.size)}`)
+    : (over ? 'Перезаписать на сайте' : 'Заполнить на сайте');
   const info = $('#numSelInfo');
   if (info) info.textContent = NUM.length ? `Выбрано ${numSel.size} из ${NUM.length}` : '';
   const allCb = $('#numSelAll');
@@ -344,6 +363,7 @@ export function initStats() {
     await loadNumbers();
   }));
   $$('input[name=cardKind]').forEach(i => i.addEventListener('change', guard(loadNumbers)));
+  $('#cardOverwrite').addEventListener('change', guard(loadNumbers));
   $('#numQ').addEventListener('input', debounce(renderNumTable, 120));
   $('#numTable').addEventListener('change', e => {
     const cb = e.target;
@@ -358,13 +378,24 @@ export function initStats() {
   });
   $('#numTable').addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); hooks.openRequest(+o.dataset.open, NUM_SHOWN.map(x => x.id)); } });
   $('#numGo').addEventListener('click', guard(async () => {
-    const what = cardKinds().map(k => NUM_LABELS[k].toLowerCase()).join(', ');
-    if (!await ask('Заполнить карточки на сайте?', `<p>Для <b>${nReq(numSel.size)}</b> сайт заполнит пустые поля: ${esc(what)} — как кнопкой «Auto» в панели координатора. Уже заполненное не меняется, запуск можно будет откатить.</p>`, `Заполнить: ${nReq(numSel.size)}`)) return;
-    await api('cards/apply', { statuses: numStatuses(), kinds: cardKinds(), topics: cardTopics() || [], ids: [...numSel] });
+    const kinds = cardKinds(), overwrite = cardOverwrite();
+    const what = kinds.map(k => NUM_LABELS[k].toLowerCase()).join(', ');
+    if (overwrite) {
+      const numNote = kinds.includes('number') ? ' Старые номера у выбранных карточек сначала освободятся, затем сайт пронумерует их заново по порядку.' : '';
+      if (!await ask(
+        'Принудительно перезаписать карточки?',
+        `<p>Для <b>${nReq(numSel.size)}</b> сайт заново сгенерирует поля: <b>${esc(what)}</b> — включая уже заполненные.${numNote}</p><p class="muted">Прежние значения сохранятся в журнале, запуск можно будет откатить.</p>`,
+        `Перезаписать: ${nReq(numSel.size)}`,
+        true,
+      )) return;
+    } else {
+      if (!await ask('Заполнить карточки на сайте?', `<p>Для <b>${nReq(numSel.size)}</b> сайт заполнит пустые поля: ${esc(what)} — как кнопкой «Auto» в панели координатора. Уже заполненное не меняется, запуск можно будет откатить.</p>`, `Заполнить: ${nReq(numSel.size)}`)) return;
+    }
+    await api('cards/apply', { statuses: numStatuses(), kinds, topics: cardTopics() || [], ids: [...numSel], overwrite });
     pollNumbers();
   }));
   $('#numUndo').addEventListener('click', guard(async () => {
-    if (!await ask('Откатить запуск?', `<p>${esc($('#numUndo').textContent)}: поля, заполненные этим запуском, будут очищены на сайте. Поля, которые с тех пор изменили, программа не тронет.</p>`, 'Очистить на сайте', true)) return;
+    if (!await ask('Откатить запуск?', `<p>${esc($('#numUndo').textContent)}: поля, изменённые этим запуском, вернутся к прежним значениям (или очистятся, если были пустыми). Поля, которые с тех пор меняли вручную, программа не тронет.</p>`, 'Откатить на сайте', true)) return;
     await api('cards/undo', {});
     pollNumbers();
   }));

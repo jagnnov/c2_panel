@@ -724,10 +724,10 @@ def journal_undo(body: JournalUndo):
         journal('undo', 'Номер карточки возвращён: %s' % (u.get('value') or 'без номера'), u['request_id'],
                 entry.get('label', ''), {'ref': entry['id']}, cfg)
     elif u['kind'] == 'cards':
-        cleared, kept = _cards_clear(client(cfg), {'id': u['request_id'], 'fields': u['fields']})
+        cleared, kept = _cards_clear(client(cfg), {'id': u['request_id'], 'fields': u['fields'], 'prev': u.get('prev') or {}})
         if not cleared:
             raise HTTPException(400, 'На сайте уже другие значения — отменять нечего')
-        text = 'Очищено: %s' % ', '.join(FIELD_TITLES.get(x, x).lower() for x in cleared)
+        text = 'Возвращено: %s' % ', '.join(FIELD_TITLES.get(x, x).lower() for x in cleared)
         if kept:
             text += ' (не тронуто, изменено после: %s)' % ', '.join(FIELD_TITLES.get(x, x).lower() for x in kept)
         journal('undo', text, u['request_id'], entry.get('label', ''), {'ref': entry['id']}, cfg)
